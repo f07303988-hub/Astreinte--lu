@@ -680,8 +680,13 @@ async function syncNow(manual){
   try{
     const sb = await srv();
     const { data:{ session } } = await sb.auth.getSession();
-    if(!session){ S.user = null; S.error = "Session expirée : reconnectez le téléphone dans Administration › Serveur de la mairie"; return; }
-    S.user = session.user;
+    if(!session){
+      S.user = null; S.sessionExpiree = true;
+      S.error = "Session expirée : reconnectez le téléphone dans Administration › Serveur de la mairie";
+      try{ await syncPlanning(null); }catch(e){}
+      return;
+    }
+    S.user = session.user; S.sessionExpiree = false;
     // 0 bis. Nouveau compte sur ce téléphone : les signalements de l'ancien ne sont plus « les miens »
     if((await kvGet("mesSignalementsCompte", null)) !== session.user.id){
       state.mesSignalements = new Set(); await kvSetBrut("mesSignalements", []);
@@ -855,12 +860,19 @@ async function syncConfig(sb){
 }
 
 /* ---- Astreinte en cours d'après le planning des astreintes ---- */
+const planningCfgOk = (c) => !!c && typeof c.url === "string" && /^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/[a-z0-9-]+$/.test(c.url) && /^[0-9a-f]{48}$/.test(c.jeton || "");
 async function syncPlanning(sb, force){
   const dernier = await kvGet("planningRecuLe", 0);
   if(!force && Date.now() - dernier < 15 * 60000) return;
-  const r = await sb.from("parametres").select("valeur").eq("cle", "planning_astreinte").maybeSingle();
-  const cfg = r.data && r.data.valeur;
-  if(r.error || !cfg || typeof cfg.url !== "string" || !/^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/[a-z0-9-]+$/.test(cfg.url) || !/^[0-9a-f]{48}$/.test(cfg.jeton || "")) return;
+  // Adresse du planning : lue sur le serveur si le téléphone est connecté, sinon la dernière connue
+  // (le planning reste ainsi à jour même si la session a expiré)
+  let cfg = null;
+  if(sb){
+    const r = await sb.from("parametres").select("valeur").eq("cle", "planning_astreinte").maybeSingle();
+    if(!r.error && planningCfgOk(r.data && r.data.valeur)){ cfg = { url:r.data.valeur.url, jeton:r.data.valeur.jeton }; await kvSetBrut("planningConfig", cfg); }
+  }
+  if(!cfg) cfg = await kvGet("planningConfig", null);
+  if(!planningCfgOk(cfg)) return;
   const res = await fetch(cfg.url + "?t=" + cfg.jeton, { cache:"no-store" });
   if(!res.ok) throw new Error("Planning indisponible (" + res.status + ")");
   const d = await res.json();
@@ -879,22 +891,40 @@ const memeNom = (a, b) => {
   return A.length > 0 && B.length > 0 && (A.every(w => B.includes(w)) || B.every(w => A.includes(w)));
 };
 const jourCourt = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday:"short", day:"numeric", month:"short" }) : "";
+/* Qui est d'astreinte aujourd'hui. Si les données reçues datent d'un autre jour,
+   on recalcule avec la date du jour à partir des semaines connues ; au-delà : inconnu. */
+function astreinteDuJour(P){
+  if(!P) return null;
+  const auj = new Date().toLocaleDateString("sv-SE");
+  if(P.jour === auj) return P.aujourdhui ? { agent:P.aujourdhui, fin:P.semaine && P.semaine.fin, demain:P.demain, suivante:P.suivante, perime:false } : null;
+  const lendemain = (iso) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + 1); return d.toLocaleDateString("sv-SE"); };
+  const dans = (x) => x && x.titulaire && x.debut && x.fin && x.debut <= auj && auj <= x.fin;
+  if(P.jour && P.demain && P.demain.nom && lendemain(P.jour) === auj) return { agent:P.demain, fin:null, demain:null, suivante:null, perime:true };
+  if(dans(P.semaine)) return { agent:P.semaine.titulaire, fin:P.semaine.fin, demain:null, suivante:P.suivante, perime:true };
+  if(dans(P.suivante)) return { agent:P.suivante.titulaire, fin:P.suivante.fin, demain:null, suivante:null, perime:true };
+  return { agent:null, perime:true };
+}
 function planningCardHtml(){
   const P = state.planning;
-  if(!state.sync || !state.sync.connected || !P || !P.aujourdhui) return "";
-  const a = P.aujourdhui, tel = a.telephone ? a.telephone.replace(/\s+/g, "") : "";
+  if(!state.sync || !state.sync.connected || !P) return "";
+  const A = astreinteDuJour(P);
+  if(!A) return "";
+  const titre = `<p style="margin:0;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);font-weight:750;">📅 D'astreinte selon le planning${A.perime && P.jour ? " (données du " + esc(jourCourt(P.jour)) + ")" : ""}</p>`;
+  if(!A.agent) return `<div class="card" style="margin-bottom:12px;border-color:var(--urgent);">${titre}
+    <p style="margin:8px 0 0;font-weight:750;color:var(--urgent);">Titulaire inconnu : le planning enregistré sur ce téléphone est trop ancien.</p>
+    <p style="margin:6px 0 0;color:var(--text-dim);font-size:.85rem;">Reconnectez le téléphone au serveur de la mairie pour le mettre à jour.</p></div>`;
+  const a = A.agent, tel = a.telephone ? a.telephone.replace(/\s+/g, "") : "";
   const decalage = telAstreinte() && state.currentUser && !memeNom(state.currentUser, a.nom);
-  const auj = new Date().toLocaleDateString("sv-SE");
-  const perime = P.jour && P.jour !== auj;
   let h = `<div class="card" style="margin-bottom:12px;">
-    <p style="margin:0;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);font-weight:750;">📅 D'astreinte selon le planning${perime ? " (données du " + esc(jourCourt(P.jour)) + ")" : ""}</p>
+    ${titre}
     <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
       <div style="flex:1;"><b style="font-size:1.05rem;">${esc(a.nom)}</b>
-        ${a.remplace ? `<div style="color:var(--text-dim);font-size:.85rem;">aujourd'hui, en remplacement de ${esc(a.remplace)}</div>` : (P.semaine && P.semaine.fin ? `<div style="color:var(--text-dim);font-size:.85rem;">jusqu'au ${esc(jourCourt(P.semaine.fin))}</div>` : "")}</div>
+        ${a.remplace ? `<div style="color:var(--text-dim);font-size:.85rem;">aujourd'hui, en remplacement de ${esc(a.remplace)}</div>` : (A.fin ? `<div style="color:var(--text-dim);font-size:.85rem;">jusqu'au ${esc(jourCourt(A.fin))}</div>` : "")}</div>
       ${tel ? `<a class="call-btn" href="tel:${esc(tel)}">📞 Appeler</a>` : ""}
     </div>`;
-  if(P.demain && P.demain.nom) h += `<p style="margin:8px 0 0;color:var(--text-dim);font-size:.85rem;">Demain : ${esc(P.demain.nom)}${P.demain.remplace ? ` remplace ${esc(P.demain.remplace)}` : ""}</p>`;
-  else if(P.suivante && P.suivante.titulaire && P.suivante.debut) h += `<p style="margin:8px 0 0;color:var(--text-dim);font-size:.85rem;">À partir du ${esc(jourCourt(P.suivante.debut))} : ${esc(P.suivante.titulaire.nom)}</p>`;
+  if(A.perime) h += `<p style="margin:8px 0 0;color:var(--text-dim);font-size:.8rem;">Déduit du planning enregistré : un remplacement décidé depuis n'apparaît pas.</p>`;
+  if(A.demain && A.demain.nom) h += `<p style="margin:8px 0 0;color:var(--text-dim);font-size:.85rem;">Demain : ${esc(A.demain.nom)}${A.demain.remplace ? ` remplace ${esc(A.demain.remplace)}` : ""}</p>`;
+  else if(A.suivante && A.suivante.titulaire && A.suivante.debut) h += `<p style="margin:8px 0 0;color:var(--text-dim);font-size:.85rem;">À partir du ${esc(jourCourt(A.suivante.debut))} : ${esc(A.suivante.titulaire.nom)}</p>`;
   if(decalage) h += `<p style="margin:10px 0 0;color:var(--urgent);font-weight:700;font-size:.88rem;">Ce téléphone est au nom de ${esc(state.currentUser)}.</p>
     <button class="ghost-full" data-nav="passation" style="margin-top:6px;">🔄 Faire la passation</button>`;
   return h + `</div>`;
@@ -904,6 +934,10 @@ function planningCardHtml(){
 function syncBadgeHtml(){
   const S = state.sync;
   if(!S.connected) return `<div class="local-badge" id="syncBadge">🟢 Fonctionnement local — données stockées sur cet appareil</div>`;
+  if(S.sessionExpiree) return `<div id="syncBadge" class="card" style="margin:0 0 12px;border:2px solid var(--urgent);text-align:left;">
+    <p style="margin:0;font-weight:800;color:var(--urgent);">⚠️ Téléphone déconnecté de la mairie</p>
+    <p style="margin:6px 0 10px;color:var(--text-dim);font-size:.88rem;">Les incidents des autres téléphones n'arrivent plus et ceux saisis ici ne partent plus.${S.pending ? ` ${S.pending} en attente d'envoi.` : ""}</p>
+    <button class="ghost-full" data-nav="admin-lock" style="margin:0;">🔗 Reconnecter (Administration › Serveur de la mairie)</button></div>`;
   let txt;
   if(S.error) txt = `🟠 ${esc(S.error)}${S.pending ? ` · ${S.pending} à envoyer` : ""}`;
   else if(modeSignalement() && navigator.onLine && !S.pending && !S.running) txt = `📝 Mode signalement · enregistré à la mairie${S.lastOk ? ` · ${fmtTime(S.lastOk)}` : ""}`;
@@ -1108,7 +1142,8 @@ async function connecterAgent(email, pass){
   }
   const nom = String((pr.data.nom || "").trim() || email).slice(0, 80);
   await kvSet("srvEmail", email); await kvSet("srvRole", role); await kvSet("srvNom", nom); await kvSet("srvConnected", true);
-  state.sync.role = role; state.sync.connected = true; state.sync.error = null;
+  state.sync.role = role; state.sync.connected = true; state.sync.error = null; state.sync.sessionExpiree = false;
+  await kvSetBrut("planningRecuLe", 0);
   state.unlocked = true; state.currentUser = nom;
   if((await kvGet("mesSignalementsCompte", null)) !== data.user.id){
     state.mesSignalements = new Set(); await kvSetBrut("mesSignalements", []);
@@ -1209,7 +1244,8 @@ async function renderAdminServeur(){
       const t = await sb.from("astreinte_incidents").select("uuid").limit(1);
       if(t.error){ await sb.auth.signOut(); throw t.error; }
       await kvSet("srvEmail", email); await kvSet("srvRole", role); await kvSet("srvConnected", true);
-      state.sync.role = role; state.sync.connected = true;
+      state.sync.role = role; state.sync.connected = true; state.sync.sessionExpiree = false; state.sync.error = null;
+      await kvSetBrut("planningRecuLe", 0);   // planning relu tout de suite
       // Premier envoi : tous les incidents déjà présents sur ce téléphone (sauf en consultation seule)
       if(!ROLES_SIGNALEMENT.includes(role)){
         const tous = await incidentAll(), pend = await pendingGet();
@@ -2198,8 +2234,8 @@ async function renderIncidentConfirm(params){
     <button class="big-btn" id="seePos"><span class="ic">🗺️</span><span class="lbl">Voir la position</span></button>
     <button class="big-btn" data-nav="fiche" data-params='{"uuid":"${incident.uuid}"}'><span class="ic">📷</span><span class="lbl">Ajouter une photo</span></button>
     ${modeSignalement()
-      ? (state.planning && state.planning.aujourdhui && state.planning.aujourdhui.telephone
-          ? `<a class="big-btn primary" href="tel:${esc(state.planning.aujourdhui.telephone.replace(/\s+/g, ""))}"><span class="ic">📞</span><span class="lbl">Prévenir l'astreinte (${esc(state.planning.aujourdhui.nom)})</span></a>
+      ? ((() => { const A = astreinteDuJour(state.planning); return A && A.agent && A.agent.telephone ? A.agent : null; })()
+          ? `<a class="big-btn primary" href="tel:${esc(astreinteDuJour(state.planning).agent.telephone.replace(/\s+/g, ""))}"><span class="ic">📞</span><span class="lbl">Prévenir l'astreinte (${esc(astreinteDuJour(state.planning).agent.nom)})</span></a>
              <p style="color:var(--text-dim);font-size:.85rem;margin:-4px 0 10px;">Le signalement apparaît sur le téléphone d'astreinte, mais il ne sonne pas : appelez si c'est urgent.</p>`
           : `<p style="color:var(--text-dim);font-size:.9rem;">Le téléphone d'astreinte ne sonne pas : appelez-le si c'est urgent.</p>`)
       : `<button class="big-btn" id="takeCharge"><span class="ic">▶️</span><span class="lbl">Prendre en charge</span></button>`}
