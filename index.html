@@ -708,6 +708,7 @@ async function syncNow(manual){
     }
     // 1. Envoi des incidents modifiés sur ce téléphone (pas en consultation seule)
     const pend = await pendingGet();
+    try{ await noterPresence(sb, pend.size); }catch(e){}
     let refusees = 0;
     for(const id of [...pend].filter(i => !modeSignalement() || estMonSignalement(i))){
      try{
@@ -749,6 +750,7 @@ async function syncNow(manual){
      }
     }
     if(refusees) showToast(`${refusees} modification${refusees > 1 ? "s refusées" : " refusée"} par la mairie (droits insuffisants)`, true);
+    try{ await noterPresence(sb, (await pendingGet()).size); }catch(e){}
     // 1 a. Notification des autres téléphones pour les nouveaux incidents
     try{ await prevenirNouveaux(); }catch(e){}
     // 1 bis. Réglages communs (catégories, numéros utiles, consignes, commune)
@@ -797,6 +799,20 @@ async function syncNow(manual){
     refreshSyncBadge();
     if(S.again){ S.again = false; scheduleSync(300); }
   }
+}
+
+/* ---- Surveillance du téléphone d'astreinte ----
+   Seul le téléphone réglé comme « téléphone d'astreinte » note son passage (toutes les 10 minutes au plus,
+   ou dès que le nombre d'incidents à envoyer change). Un échec ne gêne jamais la synchronisation. */
+async function noterPresence(sb, enAttente){
+  if(!telAstreinte()) return;
+  const d = await kvGet("presenceNotee", null);
+  if(d && d.n === enAttente && Math.abs(Date.now() - d.t) < 10 * 60000) return;
+  let id = await kvGet("presenceId", null);
+  if(!id){ id = uuid(); await kvSetBrut("presenceId", id); }
+  const systeme = estIOS ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Ordinateur";
+  const r = await sb.rpc("astreinte_noter_presence", { p_appareil:id, p_systeme:systeme, p_en_attente:enAttente });
+  if(!r.error) await kvSetBrut("presenceNotee", { t:Date.now(), n:enAttente });
 }
 
 /* ---- Réglages communs ---- */
