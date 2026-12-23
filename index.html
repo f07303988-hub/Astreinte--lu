@@ -802,10 +802,14 @@ async function syncNow(manual){
 }
 
 /* ---- Surveillance du téléphone d'astreinte ----
-   Seul le téléphone réglé comme « téléphone d'astreinte » note son passage (toutes les 10 minutes au plus,
+   Désactivée partout par défaut : seul un téléphone d'astreinte où « Surveiller ce téléphone » a été coché à la main note son passage.
+   Les téléphones personnels des élus ne sont jamais suivis (toutes les 10 minutes au plus,
    ou dès que le nombre d'incidents à envoyer change). Un échec ne gêne jamais la synchronisation. */
 async function noterPresence(sb, enAttente){
-  if(!telAstreinte()) return;
+  if(!telAstreinte() || (await kvGet("presenceActive", false)) !== true){
+    if(await kvGet("presenceNotee", null)) await reglerPresence(false);      // trace laissée par la première version : effacée
+    return;
+  }
   const d = await kvGet("presenceNotee", null);
   if(d && d.n === enAttente && Math.abs(Date.now() - d.t) < 10 * 60000) return;
   let id = await kvGet("presenceId", null);
@@ -813,6 +817,13 @@ async function noterPresence(sb, enAttente){
   const systeme = estIOS ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Ordinateur";
   const r = await sb.rpc("astreinte_noter_presence", { p_appareil:id, p_systeme:systeme, p_en_attente:enAttente });
   if(!r.error) await kvSetBrut("presenceNotee", { t:Date.now(), n:enAttente });
+}
+
+async function reglerPresence(active){
+  await kvSetBrut("presenceActive", active === true); await kvSetBrut("presenceNotee", null);
+  if(active){ scheduleSync(0); return; }
+  const id = await kvGet("presenceId", null);              // arrêt : la trace est aussi retirée du serveur (si le compte en a le droit)
+  if(id && await kvGet("srvConnected", false)){ try{ const sb = await srv(); await sb.from("astreinte_presence").delete().eq("appareil", id); }catch(e){} }
 }
 
 /* ---- Réglages communs ---- */
@@ -3135,8 +3146,19 @@ function renderAdminHome(){
     const c = document.getElementById("telAstreinteChk");
     if(c) c.addEventListener("change", async () => {
       state.telAstreinte = c.checked; await kvSetBrut("telAstreinte", c.checked);
-      showToast(c.checked ? "Téléphone d'astreinte" : "Téléphone personnel : pas de passation");
+      if(!c.checked) await reglerPresence(false);
+      showToast(c.checked ? "Téléphone d'astreinte" : "Téléphone personnel : pas de passation, pas de surveillance");
+      montrerSurveillance();
     });
+    const v = document.getElementById("surveillanceChk"), montrerSurveillance = async () => {
+      const z = document.getElementById("surveillanceZone"); if(!z || !v) return;
+      z.hidden = !telAstreinte(); v.checked = (await kvGet("presenceActive", false)) === true;
+    };
+    if(v) v.addEventListener("change", async () => {
+      await reglerPresence(v.checked);
+      showToast(v.checked ? "Surveillance activée sur ce téléphone" : "Surveillance désactivée");
+    });
+    montrerSurveillance();
   }, 0);
   app.innerHTML = `
     ${topbar("Administration", "home")}
@@ -3145,7 +3167,11 @@ function renderAdminHome(){
     ${modeSignalement() ? "" : `<div class="card"><label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer;">
       <input type="checkbox" id="telAstreinteChk" ${telAstreinte() ? "checked" : ""} style="width:22px;height:22px;flex:none;margin-top:2px;">
       <span><b>Ce téléphone est le téléphone d'astreinte</b><br><span style="color:var(--text-dim);font-size:.88rem;">À cocher uniquement sur le téléphone dédié à l'astreinte : il affiche la passation et une alerte si le planning indique quelqu'un d'autre. Décochée (téléphone personnel), on voit seulement qui est d'astreinte.</span></span>
-    </label></div>`}
+    </label>
+    <div id="surveillanceZone" hidden style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border, #30363d);"><label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer;">
+      <input type="checkbox" id="surveillanceChk" style="width:22px;height:22px;flex:none;margin-top:2px;">
+      <span><b>Surveiller ce téléphone</b><br><span style="color:var(--text-dim);font-size:.88rem;">Prévient la mairie si ce téléphone n'échange plus avec le serveur depuis 7 jours. À ne pas cocher sur le téléphone personnel d'un élu.</span></span>
+    </label></div></div>`}
     ${modeSignalement() ? `<div class="card"><p style="margin:0;color:var(--text-dim);">📝 Mode signalement : la commune, les catégories, les contacts et les consignes viennent du serveur de la mairie et se modifient depuis un téléphone de saisie.</p></div>` : `
     <button class="big-btn" data-nav="admin-commune"><span class="ic">🏛️</span><span class="lbl">Commune</span></button>
     <button class="big-btn" data-nav="admin-categories"><span class="ic">🗂️</span><span class="lbl">Catégories d'incident</span></button>
