@@ -212,7 +212,7 @@ textarea{min-height:90px;resize:vertical;}
 .contact-row .name{flex:1;font-weight:650;}
 .contact-row .phone{font-size:.82rem;color:var(--text-dim);}
 .call-btn{
-  background:var(--info);color:#052e14;font-weight:750;padding:10px 16px;border-radius:999px;font-size:.9rem;
+  text-decoration:none;white-space:nowrap;background:var(--info);color:#052e14;font-weight:750;padding:10px 16px;border-radius:999px;font-size:.9rem;
 }
 .call-btn.disabled{background:var(--card-2);color:var(--text-dim);}
 .call-card{
@@ -236,6 +236,16 @@ textarea{min-height:90px;resize:vertical;}
   padding:14px 8px;min-height:76px;color:var(--text);font-weight:700;font-size:.8rem;
   text-align:center;text-decoration:none;font-family:inherit;cursor:pointer;line-height:1.2;
 }
+.quick-actions.quatre{grid-template-columns:repeat(4,1fr);gap:8px;}
+.quick-actions.trois{grid-template-columns:repeat(3,1fr);}
+.quick-actions.quatre .quick-action-btn,.quick-actions.trois .quick-action-btn{padding:12px 4px;min-width:0;justify-content:flex-start;}
+.quick-action-btn .qa-nom{font-size:.7rem;font-weight:600;color:var(--text-dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.statut-grille{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;}
+.statut-btn{min-height:46px;padding:8px 10px;border:1px solid var(--border);border-radius:12px;font-size:.88rem;font-weight:650;display:block;text-align:left;}
+.statut-btn.actif{border:2px solid #fff;font-weight:800;}
+.statut-btn.pill-danger,.statut-btn.pill-blue,.statut-btn.pill-purple,.statut-btn.pill-gray{color:#fff;}
+.fiche-infos{color:var(--text-dim);font-size:.85rem;margin:10px 0 0;}
+.histo-plus summary{color:var(--focus);font-weight:650;font-size:.9rem;padding:8px 0;cursor:pointer;}
 .quick-action-btn .qa-ic{font-size:1.5rem;}
 .quick-action-btn.disabled{opacity:.4;pointer-events:none;}
 .quick-action-btn:active{transform:scale(0.97);}
@@ -2309,6 +2319,9 @@ async function renderFiche(params){
   const afterPhotos = incident.photos.filter(p=>p.phase==="apres");
   const primaryContact = suggestedContacts.find(c=>c.phone && c.phone.trim());
   const responsable = findStatusActor(incident, "PRIS_EN_CHARGE");
+  const avecNumero = suggestedContacts.filter(c=>c.phone && c.phone.trim());
+  const sansNumero = suggestedContacts.filter(c=>!(c.phone && c.phone.trim()));
+  const ligneHisto = (h) => `<div class="history-item"><span class="t">${fmtDateCourte(h.ts)}<br>${fmtTime(h.ts)}</span><span>${esc(h.text)}</span></div>`;
   const photosFermees = modeSignalement() && !estMonSignalement(incident.uuid);
 
   app.innerHTML = `
@@ -2317,70 +2330,61 @@ async function renderFiche(params){
       <div class="ub-main"><span class="ub-emoji">${urg.emoji}</span><span class="ub-text">${FICHE_URGENCY_BANNER[incident.urgency] || FICHE_URGENCY_BANNER.A_TRAITER}</span></div>
       <span class="ub-status">${st.emoji} ${esc(st.label)}</span>
     </div>
+    ${modeSignalement() ? "" : `<div class="statut-grille" role="group" aria-label="Changer le statut">${STATUSES.map(s=>`<button class="statut-btn ${incident.status===s.id?`actif ${s.pill}`:''}" data-status="${s.id}" aria-pressed="${incident.status===s.id}">${s.emoji} ${esc(s.label.replace("Intervention en cours","En cours").replace("Intervention programmée","Programmée"))}</button>`).join("")}</div>`}
+
     <div class="card">
-      <p style="font-size:1.25rem;font-weight:800;">${esc(incident.numero)}</p>
-      <p style="color:var(--text-dim);margin-top:2px;">${cat.emoji} ${esc(cat.label)}</p>
-      <p style="margin-top:8px;color:var(--text-dim);">📍 ${esc(incident.address) || (incident.lat ? `${incident.lat.toFixed(5)}, ${incident.lng.toFixed(5)}` : "Position non renseignée")}</p>
-      ${incident.description ? `<p style="margin-top:10px;">${esc(incident.description)}</p>` : ""}
-      ${incident.reporterName ? `<p style="margin-top:10px;color:var(--text-dim);">Signalé par : ${esc(incident.reporterName)} ${incident.reporterPhone?('· '+esc(incident.reporterPhone)):''}</p>` : ""}
+      <p style="font-size:1.1rem;font-weight:800;margin:0;">${cat.emoji} ${esc(cat.label)}</p>
+      <p style="margin:6px 0 0;">📍 ${esc(incident.address) || (incident.lat ? `${incident.lat.toFixed(5)}, ${incident.lng.toFixed(5)}` : "Position non renseignée")}</p>
+      ${incident.description ? `<p style="margin:8px 0 0;">${esc(incident.description)}</p>` : ""}
+      <p class="fiche-infos">🕐 ${fmtDateTime(incident.createdAt)}${responsable ? `<br>👤 Pris en charge par ${esc(responsable)}` : ""}${incident.reporterName ? `<br>🗣️ Signalé par ${esc(incident.reporterName)}${incident.reporterPhone?(' · '+esc(incident.reporterPhone)):''}` : ""}</p>
     </div>
 
-    <div class="quick-actions">
+    <div class="quick-actions quatre">
       ${primaryContact
-        ? `<a class="quick-action-btn" href="tel:${esc(primaryContact.phone.replace(/\s+/g,''))}"><span class="qa-ic">📞</span><span>APPELER</span></a>`
-        : `<button class="quick-action-btn" data-nav="numeros"><span class="qa-ic">📞</span><span>APPELER</span></button>`}
+        ? `<a class="quick-action-btn" href="tel:${esc(primaryContact.phone.replace(/\s+/g,''))}"><span class="qa-ic">📞</span><span>Appeler</span><span class="qa-nom">${esc(primaryContact.name)}</span></a>`
+        : `<button class="quick-action-btn" data-nav="numeros"><span class="qa-ic">📞</span><span>Appeler</span></button>`}
       ${incident.lat != null
-        ? `<a class="quick-action-btn" href="https://www.google.com/maps/dir/?api=1&destination=${incident.lat},${incident.lng}" target="_blank" rel="noopener"><span class="qa-ic">🗺️</span><span>VOIR LA POSITION</span></a>`
-        : `<span class="quick-action-btn disabled"><span class="qa-ic">🗺️</span><span>Position inconnue</span></span>`}
-      <button class="quick-action-btn" id="goPhotos"><span class="qa-ic">📷</span><span>${photosFermees ? "PHOTOS" : "PHOTO"}</span></button>
-      <button class="quick-action-btn" id="smsAlertBtn"><span class="qa-ic">📱</span><span>ALERTER PAR SMS</span></button>
-    </div>
-    <button class="big-btn share" id="smsShareBtn" style="margin-top:0;"><span class="ic">↗️</span><span class="lbl">PARTAGER L'INCIDENT</span></button>
-
-    <div class="meta-block">
-      <div class="meta-row"><span class="meta-label">Statut</span><span class="pill ${st.pill}">${st.emoji} ${esc(st.label)}</span></div>
-      ${responsable ? `<div class="meta-row"><span class="meta-label">Responsable</span><span class="meta-val">${esc(responsable)}</span></div>` : ""}
-      <div class="meta-row"><span class="meta-label">Signalé</span><span class="meta-val">${fmtDateTime(incident.createdAt)}</span></div>
+        ? `<a class="quick-action-btn" href="https://www.google.com/maps/dir/?api=1&destination=${incident.lat},${incident.lng}" target="_blank" rel="noopener"><span class="qa-ic">🗺️</span><span>Itinéraire</span></a>`
+        : `<span class="quick-action-btn disabled"><span class="qa-ic">🗺️</span><span>Sans position</span></span>`}
+      <button class="quick-action-btn" id="goPhotos"><span class="qa-ic">📷</span><span>${photosFermees ? "Photos" : "Photo"}</span></button>
+      <button class="quick-action-btn" id="smsAlertBtn"><span class="qa-ic">📱</span><span>Alerter par SMS</span></button>
     </div>
 
-    ${suggestedContacts.length ? `
-      <div class="section-title">☎️ Autres numéros pour cette catégorie</div>
-      ${suggestedContacts.map(c=>callCardHtml(c)).join("")}
-      <button class="link-btn" data-nav="numeros">Voir tous les numéros →</button>
-    ` : `
-      <button class="link-btn" data-nav="numeros">Voir tous les numéros utiles →</button>
-    `}
-
-    ${modeSignalement() ? "" : `<div class="section-title">Changer le statut</div>
-    <div>${STATUSES.map(s=>`<button class="status-btn ${s.pill} ${incident.status===s.id?'active':''}" data-status="${s.id}">${s.emoji} ${esc(s.label)}</button>`).join("")}</div>`}
+    ${suggestedContacts.length ? `<div class="section-title">☎️ Numéros pour cette catégorie</div>
+      ${avecNumero.map(contactRowHtml).join("")}
+      ${sansNumero.length ? `<p class="fiche-infos" style="margin:0 0 4px;">Numéro à renseigner : ${sansNumero.map(c=>esc(c.name)).join(", ")}</p>` : ""}` : ""}
+    <button class="link-btn" data-nav="numeros">Voir tous les numéros →</button>
 
     <div id="photosSection">
-      <div class="section-title">Photos avant</div>
-      ${photosFermees ? (beforePhotos.length ? "" : `<p style="color:var(--text-dim);">Aucune photo</p>`) : `<div class="row">
-        <button class="ghost-full" id="addBefore">📷 Ajouter une photo</button>
+      <div class="section-title">Photos</div>
+      ${photosFermees ? (incident.photos.length ? "" : `<p style="color:var(--text-dim);">Aucune photo</p>`) : `<div class="row">
+        <button class="ghost-full" id="addBefore" style="margin-top:0;">📷 Avant</button>
+        <button class="ghost-full" id="addAfter" style="margin-top:0;">📷 Après travaux</button>
       </div>`}
-      <div class="photo-grid">${beforePhotos.map(p=>`<img src="${photoSrc(p)}">`).join("")}</div>
-
-      <div class="section-title">Photos après intervention</div>
-      ${photosFermees ? (afterPhotos.length ? "" : `<p style="color:var(--text-dim);">Aucune photo</p>`) : `<div class="row">
-        <button class="ghost-full" id="addAfter">📷 Ajouter photo après intervention</button>
-      </div>`}
-      <div class="photo-grid">${afterPhotos.map(p=>`<img src="${photoSrc(p)}">`).join("")}</div>
+      ${beforePhotos.length ? `<p class="fiche-infos">Avant</p><div class="photo-grid">${beforePhotos.map(p=>`<img src="${photoSrc(p)}" alt="Photo avant intervention">`).join("")}</div>` : ""}
+      ${afterPhotos.length ? `<p class="fiche-infos">Après intervention</p><div class="photo-grid">${afterPhotos.map(p=>`<img src="${photoSrc(p)}" alt="Photo après intervention">`).join("")}</div>` : ""}
     </div>
 
     <div class="section-title">Historique</div>
     <div class="card">
-      ${incident.history.map(h=>`<div class="history-item"><span class="t">${fmtDateCourte(h.ts)}<br>${fmtTime(h.ts)}</span><span>${esc(h.text)}</span></div>`).join("")}
+      ${incident.history.length > 3 ? `<details class="histo-plus"><summary>Voir les ${incident.history.length - 3} étape${incident.history.length > 4 ? "s" : ""} plus ancienne${incident.history.length > 4 ? "s" : ""}</summary>${incident.history.slice(0, -3).map(ligneHisto).join("")}</details>` : ""}
+      ${incident.history.slice(-3).map(ligneHisto).join("")}
     </div>
 
     ${travauxCardHtml(incident)}
-    <button class="ghost-full" id="emailMairie">✉️ Informer la mairie</button>
-    <button class="ghost-full" id="exportPdf">📄 Exporter en PDF</button>
+    <div class="section-title">Transmettre</div>
+    <div class="quick-actions trois">
+      <button class="quick-action-btn" id="smsShareBtn"><span class="qa-ic">↗️</span><span>Partager</span></button>
+      <button class="quick-action-btn" id="emailMairie"><span class="qa-ic">✉️</span><span>Informer la mairie</span></button>
+      <button class="quick-action-btn" id="exportPdf"><span class="qa-ic">📄</span><span>Exporter en PDF</span></button>
+    </div>
     <input type="file" id="beforeInput" accept="image/*" multiple style="display:none;">
     <input type="file" id="afterInput" accept="image/*" multiple style="display:none;">
   `;
 
   app.querySelectorAll("[data-status]").forEach(b=>b.addEventListener("click", async ()=>{
+    if(b.dataset.status === incident.status) return;
+    if(b.dataset.status === "ARCHIVE" && !confirm("Archiver cet incident ?\n\nIl restera consultable dans l'Historique.")) return;
     await changeIncidentStatus(incident.uuid, b.dataset.status);
     renderFiche(params);
   }));
@@ -2680,18 +2684,6 @@ function contactRowHtml(c){
         ${hasPhone ? `<div class="phone">${esc(c.phone)}</div>` : `<div class="phone">à renseigner</div>`}
       </div>
       ${hasPhone ? `<a class="call-btn" href="tel:${esc(c.phone.replace(/\s+/g,''))}">📞 Appeler</a>` : `<span class="call-btn disabled">📞</span>`}
-    </div>`;
-}
-
-function callCardHtml(c){
-  const hasPhone = c.phone && c.phone.trim();
-  return `
-    <div class="call-card">
-      <div class="who"><span class="ic">${c.emoji}</span><span>${esc(c.name)}</span></div>
-      <div class="num">${hasPhone ? esc(c.phone) : "Numéro à renseigner"}</div>
-      ${hasPhone
-        ? `<a class="call-big" href="tel:${esc(c.phone.replace(/\s+/g,''))}">📞 APPELER</a>`
-        : `<span class="call-big disabled">📞 Numéro non renseigné</span>`}
     </div>`;
 }
 
