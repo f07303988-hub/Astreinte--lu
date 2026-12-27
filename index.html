@@ -167,6 +167,9 @@ textarea{min-height:90px;resize:vertical;}
 .priority-banner.danger{background:var(--danger);color:#fff;}
 .priority-banner.urgent{background:var(--urgent);color:#241a05;}
 .priority-banner.traiter{background:var(--traiter);color:#241a05;}
+.priority-banner.info{background:var(--info);color:#052e14;}
+.stat-row.cinq{flex-wrap:wrap;}
+.stat-row.cinq .stat{min-width:30%;}
 .priority-banner.calm{background:var(--card);color:var(--text-dim);border:1px solid var(--border);font-weight:650;font-size:1rem;}
 .app-header{text-align:center;margin-bottom:16px;}
 .app-header .badge-icon{font-size:1.9rem;}
@@ -267,7 +270,7 @@ textarea{min-height:90px;resize:vertical;}
 .status-btn.active{border-color:#fff;}
 .history-item{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:.9rem;}
 .history-item:last-child{border-bottom:none;}
-.history-item .t{color:var(--text-dim);flex:none;width:52px;font-variant-numeric:tabular-nums;font-size:.8rem;padding-top:1px;}
+.history-item .t{color:var(--text-dim);flex:none;width:62px;font-variant-numeric:tabular-nums;font-size:.8rem;padding-top:1px;}
 .photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;}
 .photo-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--border);}
 .photo-thumb{position:relative;}
@@ -311,12 +314,14 @@ body.verrou{overflow:hidden;position:fixed;inset:0;}
 .admin-item{display:flex;align-items:center;gap:10px;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px;}
 .admin-item .lbl{flex:1;}
 .iconbtn{width:38px;height:38px;border-radius:10px;background:var(--bg-elevated);display:flex;align-items:center;justify-content:center;flex:none;font-size:1.1rem;}
-@media print{
-  body *{visibility:hidden;}
-  #printArea, #printArea *{visibility:visible;}
-  #printArea{position:absolute;top:0;left:0;width:100%;color:#000;background:#fff;padding:24px;}
-}
 #printArea{display:none;}
+@media print{
+  html,body{background:#fff;height:auto;}
+  body > *{display:none !important;}
+  body > #printArea{display:block !important;color:#000;background:#fff;padding:24px;}
+  #printArea h3{color:#000;margin-top:14px;}
+  #printArea img{break-inside:avoid;}
+}
 </style>
 </head>
 <body>
@@ -1382,6 +1387,10 @@ function fmtDateTime(iso){
   const d = new Date(iso);
   return `${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()} – ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
+function fmtDateCourte(iso){
+  const d = new Date(iso);
+  return `${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${pad2(d.getFullYear()%100)}`;
+}
 function fmtTime(iso){
   const d = new Date(iso);
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
@@ -1781,6 +1790,7 @@ async function renderHome(){
     IMMEDIATE: open.filter(i=>i.urgency==="IMMEDIATE").length,
     URGENT: open.filter(i=>i.urgency==="URGENT").length,
     A_TRAITER: open.filter(i=>i.urgency==="A_TRAITER").length,
+    INFO: open.filter(i=>i.urgency==="INFO").length,
     RESOLU: incidents.filter(i=>i.status==="RESOLU").length,
   };
 
@@ -1788,9 +1798,9 @@ async function renderHome(){
   if(!open.length){
     banner = `<button class="priority-banner calm" data-nav="incidents-open"><span class="pb-emoji">🟢</span><span class="pb-text">Aucun incident en cours</span></button>`;
   } else {
-    const order = ["IMMEDIATE","URGENT","A_TRAITER"];
+    const order = ["IMMEDIATE","URGENT","A_TRAITER","INFO"];
     const worst = order.find(u => open.some(i=>i.urgency===u)) || "A_TRAITER";
-    const worstCls = {IMMEDIATE:"danger", URGENT:"urgent", A_TRAITER:"traiter"}[worst];
+    const worstCls = {IMMEDIATE:"danger", URGENT:"urgent", A_TRAITER:"traiter", INFO:"info"}[worst];
     const worstEmoji = urgencyInfo(worst).emoji;
     banner = `<button class="priority-banner ${worstCls}" data-nav="incidents-open"><span class="pb-emoji">${worstEmoji}</span><span class="pb-text">${open.length} INCIDENT${open.length>1?'S':''} EN COURS</span></button>`;
   }
@@ -1808,10 +1818,11 @@ async function renderHome(){
 
     ${banner}
 
-    <div class="stat-row">
+    <div class="stat-row ${counts.INFO ? "cinq" : ""}">
       <div class="stat"><b style="color:var(--danger)">${counts.IMMEDIATE}</b><span>Urgences</span></div>
       <div class="stat"><b style="color:var(--urgent)">${counts.URGENT}</b><span>Urgents</span></div>
       <div class="stat"><b style="color:var(--traiter)">${counts.A_TRAITER}</b><span>À traiter</span></div>
+      ${counts.INFO ? `<div class="stat"><b style="color:var(--blue)">${counts.INFO}</b><span>Informations</span></div>` : ""}
       <div class="stat"><b style="color:var(--info)">${counts.RESOLU}</b><span>Résolus</span></div>
     </div>
 
@@ -2321,7 +2332,7 @@ async function renderFiche(params){
       ${incident.lat != null
         ? `<a class="quick-action-btn" href="https://www.google.com/maps/dir/?api=1&destination=${incident.lat},${incident.lng}" target="_blank" rel="noopener"><span class="qa-ic">🗺️</span><span>VOIR LA POSITION</span></a>`
         : `<span class="quick-action-btn disabled"><span class="qa-ic">🗺️</span><span>Position inconnue</span></span>`}
-      <a class="quick-action-btn" href="#photosSection"><span class="qa-ic">📷</span><span>${photosFermees ? "PHOTOS" : "PHOTO"}</span></a>
+      <button class="quick-action-btn" id="goPhotos"><span class="qa-ic">📷</span><span>${photosFermees ? "PHOTOS" : "PHOTO"}</span></button>
       <button class="quick-action-btn" id="smsAlertBtn"><span class="qa-ic">📱</span><span>ALERTER PAR SMS</span></button>
     </div>
     <button class="big-btn share" id="smsShareBtn" style="margin-top:0;"><span class="ic">↗️</span><span class="lbl">PARTAGER L'INCIDENT</span></button>
@@ -2359,7 +2370,7 @@ async function renderFiche(params){
 
     <div class="section-title">Historique</div>
     <div class="card">
-      ${incident.history.map(h=>`<div class="history-item"><span class="t">${fmtTime(h.ts)}</span><span>${esc(h.text)}</span></div>`).join("")}
+      ${incident.history.map(h=>`<div class="history-item"><span class="t">${fmtDateCourte(h.ts)}<br>${fmtTime(h.ts)}</span><span>${esc(h.text)}</span></div>`).join("")}
     </div>
 
     ${travauxCardHtml(incident)}
@@ -2377,6 +2388,7 @@ async function renderFiche(params){
   if(document.getElementById("addAfter")) document.getElementById("addAfter").addEventListener("click", ()=>document.getElementById("afterInput").click());
   document.getElementById("beforeInput").addEventListener("change", e=>addPhotosToIncident(incident.uuid, e.target.files, "avant", params));
   document.getElementById("afterInput").addEventListener("change", e=>addPhotosToIncident(incident.uuid, e.target.files, "apres", params));
+  document.getElementById("goPhotos").addEventListener("click", ()=>document.getElementById("photosSection").scrollIntoView({behavior:"smooth", block:"start"}));
   document.getElementById("exportPdf").addEventListener("click", ()=>exportIncidentPdf(incident));
   document.getElementById("emailMairie").addEventListener("click", ()=>emailIncidentToMairie(incident));
   const travauxBtn = document.getElementById("travauxBtn");
@@ -2723,7 +2735,7 @@ function findStatusActor(incident, statusId){
   return m ? m[1] : null;
 }
 
-function exportIncidentPdf(incident){
+async function exportIncidentPdf(incident){
   const cat = catInfo(incident.category);
   const urg = urgencyInfo(incident.urgency);
   const st = statusInfo(incident.status);
@@ -2743,6 +2755,8 @@ function exportIncidentPdf(incident){
     <h3>Historique</h3>
     ${incident.history.map(h=>`<p style="margin:2px 0;">${fmtDateTime(h.ts)} — ${esc(h.text)}</p>`).join("")}
   `;
+  // Les photos doivent être prêtes avant l'impression, sinon elles sortent vides
+  await Promise.all([...area.querySelectorAll("img")].map(im => im.decode().catch(()=>{})));
   window.print();
 }
 
@@ -3442,6 +3456,8 @@ async function exportBackup(){
       municipalContacts: state.municipalContacts,
       consignes: state.consignes,
       users: state.users,
+      // Empreinte du téléphone d'origine : les codes personnels ne sont valables que sur lui
+      codesEmpreinte: await sha256Hex("codes:" + await kvGet("pinSalt", "")),
       incidents,
     };
     const blob = new Blob([JSON.stringify(snapshot)], {type:"application/json"});
@@ -3465,7 +3481,7 @@ async function importBackup(){
     if(!data || typeof data !== "object" || !Array.isArray(data.incidents)){
       showToast("Fichier de sauvegarde invalide", true); return;
     }
-    let added = 0, skipped = 0;
+    let added = 0, skipped = 0, codesARefaire = 0;
     const existing = await incidentAll();
     const existingIds = new Set(existing.map(i=>i.uuid));
     for(const inc of data.incidents){
@@ -3477,11 +3493,21 @@ async function importBackup(){
       state.categories = data.categories; await kvSet("categories", state.categories);
       if(Array.isArray(data.municipalContacts)){ state.municipalContacts = data.municipalContacts; await kvSet("municipalContacts", state.municipalContacts); }
       if(data.consignes){ state.consignes = data.consignes; await kvSet("consignes", state.consignes); }
-      if(Array.isArray(data.users)){ state.users = data.users; await kvSet("users", state.users); }
+      if(Array.isArray(data.users)){
+        // Codes venant d'un autre téléphone : inutilisables ici, chacun choisira le sien à sa prochaine connexion
+        const memeTel = data.codesEmpreinte === await sha256Hex("codes:" + await kvGet("pinSalt", ""));
+        const avant = new Map(state.users.map(u => [u.id, u.pinHash]));
+        state.users = data.users.filter(u => u && u.name).map(u => {
+          if(memeTel || (u.pinHash && avant.get(u.id) === u.pinHash)) return u;
+          const { pinHash, ...reste } = u; codesARefaire++;
+          return { ...reste, pinAChoisir:true };
+        });
+        await kvSet("users", state.users);
+      }
       if(data.communeName){ state.communeName = data.communeName; await kvSet("communeName", state.communeName); }
       if(data.mairieEmail){ state.mairieEmail = data.mairieEmail; await kvSet("mairieEmail", state.mairieEmail); }
     }
-    showToast(`✅ Restauration terminée : ${added} incident(s) ajouté(s), ${skipped} ignoré(s)`);
+    showToast(`✅ Restauration terminée : ${added} incident(s) ajouté(s), ${skipped} ignoré(s)${codesARefaire ? ". Chaque utilisateur choisira un nouveau code à sa prochaine connexion." : ""}`);
   }catch(e){
     showToast("Erreur lors de la restauration du fichier", true);
   }
