@@ -245,6 +245,10 @@ textarea{min-height:90px;resize:vertical;}
 .statut-btn.actif{border:2px solid #fff;font-weight:800;}
 .statut-btn.pill-danger,.statut-btn.pill-blue,.statut-btn.pill-purple,.statut-btn.pill-gray{color:#fff;}
 .fiche-infos{color:var(--text-dim);font-size:.85rem;margin:10px 0 0;}
+.lieu-carte{height:250px;border-radius:var(--radius);overflow:hidden;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--text-dim);padding:16px;position:relative;z-index:0;}
+.lieu-carte.prete{display:block;padding:0;}
+.repere{font-size:32px;line-height:36px;text-align:center;background:none;border:none;}
+.brouillon{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;border-color:var(--accent);}
 .histo-plus summary{color:var(--focus);font-weight:650;font-size:.9rem;padding:8px 0;cursor:pointer;}
 .quick-action-btn .qa-ic{font-size:1.5rem;}
 .quick-action-btn.disabled{opacity:.4;pointer-events:none;}
@@ -284,7 +288,7 @@ textarea{min-height:90px;resize:vertical;}
 .photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;}
 .photo-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--border);}
 .photo-thumb{position:relative;}
-.photo-thumb .rm{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.65);color:#fff;width:22px;height:22px;border-radius:50%;font-size:.8rem;display:flex;align-items:center;justify-content:center;}
+.photo-thumb .rm{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.65);color:#fff;width:32px;height:32px;border-radius:50%;font-size:.8rem;display:flex;align-items:center;justify-content:center;}
 .section-title{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim);font-weight:750;margin:20px 0 10px;}
 .section-title:first-child{margin-top:0;}
 .lockscreen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;}
@@ -426,7 +430,7 @@ const DEFAULT_USERS = [
   {id:"elu3", name:"Élu / agent 3"}
 ];
 
-const PASLY_CENTER = {lat:49.4028, lng:3.3128};
+const PASLY_CENTER = {lat:49.3998, lng:3.2957};
 
 /* ============================= INDEXEDDB ============================= */
 
@@ -1171,6 +1175,7 @@ async function deconnecterAgent(){
   const mes = [...(await pendingGet())].filter(estMonSignalement).length;
   if(!confirm(mes ? `${mes} signalement(s) pas encore envoyé(s) : ils partiront si vous vous reconnectez. Se déconnecter ?` : "Se déconnecter de ce téléphone ?")) return;
   try{ const sb = await srv(); await sb.auth.signOut(); }catch(e){}
+  await brouillonEffacer();
   await kvSet("srvConnected", false); await kvSet("srvRole", null); await kvSet("srvNom", null);
   state.sync.connected = false; state.sync.role = null; state.sync.error = null;
   state.unlocked = false; state.currentUser = await kvGet("currentUser", null);
@@ -1993,33 +1998,61 @@ function openUserAuthOverlay({title, hint, excludeUserId, onAuthenticated}){
 /* ============================= NOUVEL INCIDENT (ASSISTANT) ============================= */
 
 function newWizardState(){
-  return {step:1, category:null, urgency:null, lat:null, lng:null, address:"", manualLoc:false,
+  return {step:1, category:null, urgency:null, lat:null, lng:null, address:"",
           photos:[], description:"", reporterName:"", reporterPhone:"", reporterComment:""};
 }
 
-function renderWizard(params){
-  if(!state.wizard || (params && params.reset)) state.wizard = newWizardState();
+/* ---- Brouillon : la saisie en cours survit à un rechargement de la page (24 h au plus, sur ce téléphone seulement) ---- */
+const BROUILLON_HEURES = 24;
+let brouillonTimer = null, brouillonRepris = false;
+function brouillonEcrire(){
+  clearTimeout(brouillonTimer); brouillonTimer = null;
   const w = state.wizard;
-  const totalSteps = 6;
+  if(!w || !w.category) return Promise.resolve();
+  return txStore("kv","readwrite").then(st => { st.put({key:"brouillonIncident", value:{ w, par:state.currentUser || "", ts:Date.now() }}); }).catch(()=>{});
+}
+function brouillonBientot(){ clearTimeout(brouillonTimer); brouillonTimer = setTimeout(brouillonEcrire, 400); }
+async function brouillonEffacer(){
+  clearTimeout(brouillonTimer); brouillonTimer = null; state.wizard = null; brouillonRepris = false;
+  try{ await kvSetBrut("brouillonIncident", null); }catch(e){}
+}
+async function brouillonLire(){
+  let b = null; try{ b = await kvGet("brouillonIncident", null); }catch(e){}
+  if(!b || !b.w) return null;
+  if(Date.now() - b.ts > BROUILLON_HEURES * 3600000){ await brouillonEffacer(); return null; }
+  return b.par === (state.currentUser || "") ? { ...newWizardState(), ...b.w } : null;   // jamais le brouillon d'un autre
+}
+document.addEventListener("visibilitychange", () => { if(document.hidden && state.wizard) brouillonEcrire(); });
+
+async function renderWizard(params){
+  if(params && params.reset) await brouillonEffacer();
+  if(!state.wizard){
+    const b = await brouillonLire();
+    if(!state.wizard){ state.wizard = b || newWizardState(); brouillonRepris = !!b; }
+    if(parseHash().route !== "nouvel-incident") return;
+  }
+  const w = state.wizard;
+  const titres = ["Type d'incident","Niveau d'urgence","Lieu","Photos et détails"];
+  if(!(w.step >= 1 && w.step <= 4)) w.step = 1;
   app.innerHTML = `
-    ${topbar("Nouvel incident", w.step===1 ? "home" : null)}
-    <div class="wizard-steps">${Array.from({length:totalSteps}).map((_,i)=>`<i class="${i<w.step?'done':''}"></i>`).join("")}</div>
+    ${topbar("Nouvel incident", "home")}
+    <div class="wizard-steps">${titres.map((_,i)=>`<i class="${i<w.step?'done':''}"></i>`).join("")}</div>
+    ${brouillonRepris ? `<div class="card brouillon"><span>📝 Saisie en cours reprise</span><button class="link-btn" id="wReset">Recommencer</button></div>` : ""}
+    <h2 style="margin-bottom:12px;">${titres[w.step-1]}</h2>
     <div id="wizStepBody"></div>
   `;
+  if(brouillonRepris) document.getElementById("wReset").addEventListener("click", async ()=>{
+    if(!confirm("Effacer cette saisie et recommencer ?")) return;
+    await brouillonEffacer(); renderWizard();
+  });
   const body = document.getElementById("wizStepBody");
-  if(w.step===1) renderWizStep1(body, w);
-  else if(w.step===2) renderWizStep2(body, w);
-  else if(w.step===3) renderWizStep3(body, w);
-  else if(w.step===4) renderWizStep4(body, w);
-  else if(w.step===5) renderWizStep5(body, w);
-  else if(w.step===6) renderWizStep6(body, w);
+  [renderWizStep1, renderWizStep2, renderWizStep3, renderWizStep4][w.step-1](body, w);
 }
 
-function wizBack(w){ if(w.step>1){ w.step--; renderWizard(); } else { nav("home"); } }
+function wizAller(w, step){ w.step = step; brouillonEcrire(); renderWizard(); window.scrollTo(0, 0); }
 
 function renderWizStep1(body, w){
   body.innerHTML = `
-    <h2 style="margin-bottom:12px;">Type d'incident</h2>
     <div class="grid2">
       ${state.categories.map(c=>`
         <button class="cat-btn ${w.category===c.id?'selected':''}" data-cat="${c.id}">
@@ -2028,167 +2061,194 @@ function renderWizStep1(body, w){
     </div>
   `;
   body.querySelectorAll("[data-cat]").forEach(b=>b.addEventListener("click", ()=>{
-    w.category = b.dataset.cat; w.step = 2; renderWizard();
+    w.category = b.dataset.cat; wizAller(w, 2);
   }));
 }
 
 function renderWizStep2(body, w){
   body.innerHTML = `
-    <h2 style="margin-bottom:12px;">Niveau d'urgence</h2>
     ${URGENCIES.map(u=>`
       <button class="urg-btn ${u.cls} ${w.urgency===u.id?'selected':''}" data-urg="${u.id}">
         <span>${u.emoji}</span><span>${esc(u.label)}</span>
       </button>`).join("")}
     <button class="ghost-full" id="wBack">← Retour</button>
   `;
-  document.getElementById("wBack").addEventListener("click", ()=>wizBack(w));
+  document.getElementById("wBack").addEventListener("click", ()=>wizAller(w, 1));
   body.querySelectorAll("[data-urg]").forEach(b=>b.addEventListener("click", ()=>{
-    w.urgency = b.dataset.urg; w.step = 3; renderWizard();
+    w.urgency = b.dataset.urg; wizAller(w, 3);
   }));
+}
+
+/* Carte de choix du lieu : toucher la carte pose le repère, qu'on peut ensuite déplacer */
+let carteLieu = null;
+async function monterCarteLieu(box, w, surChoix){
+  if(carteLieu){ try{ carteLieu.remove(); }catch(e){} carteLieu = null; }
+  let L; try{ L = await loadLeaflet(); }catch(e){
+    leafletLoadPromise = null;
+    if(box.isConnected) box.textContent = "Carte indisponible sans réseau : utilisez le GPS ou l'adresse.";
+    return null;
+  }
+  if(!box.isConnected) return null;
+  box.textContent = ""; box.classList.add("prete");
+  const map = carteLieu = L.map(box).setView(w.lat != null ? [w.lat, w.lng] : [PASLY_CENTER.lat, PASLY_CENTER.lng], w.lat != null ? 17 : 15);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution:"&copy; OpenStreetMap contributors", maxZoom:19 }).addTo(map);
+  let repere = null;
+  const poser = (lat, lng, centrer) => {
+    if(!repere){
+      repere = L.marker([lat, lng], { draggable:true, icon:L.divIcon({ className:"repere", html:"📍", iconSize:[36,36], iconAnchor:[18,34] }) }).addTo(map);
+      repere.on("dragend", () => { const p = repere.getLatLng(); surChoix(p.lat, p.lng, "carte"); });
+    } else repere.setLatLng([lat, lng]);
+    if(centrer) map.setView([lat, lng], 17);
+  };
+  if(w.lat != null) poser(w.lat, w.lng, false);
+  map.on("click", (e) => { poser(e.latlng.lat, e.latlng.lng, false); surChoix(e.latlng.lat, e.latlng.lng, "carte"); });
+  return { poser, effacer: () => { if(repere){ repere.remove(); repere = null; } } };
 }
 
 function renderWizStep3(body, w){
   body.innerHTML = `
-    <h2 style="margin-bottom:12px;">Localisation</h2>
-    <div class="card">
-      <p id="locStatus" style="color:var(--text-dim);">${w.lat ? `📍 Position enregistrée (${w.lat.toFixed(5)}, ${w.lng.toFixed(5)})` : "Position non récupérée"}</p>
-      <button class="ghost-full" id="gpsBtn">📍 Utiliser la position actuelle</button>
-    </div>
+    <button class="ghost-full" id="gpsBtn" style="margin:0 0 10px;">📍 Utiliser ma position</button>
+    <div id="lieuCarte" class="lieu-carte">Chargement de la carte…</div>
+    <p id="locStatus" class="fiche-infos" style="margin:8px 0 12px;"></p>
     <div class="field">
-      <label>Adresse (facultatif, ou saisie manuelle si le GPS est imprécis)</label>
-      <input type="text" id="addrInput" value="${esc(w.address)}" placeholder="Ex : Rue de Soissons">
+      <label for="addrInput">Adresse ou repère</label>
+      <input type="text" id="addrInput" value="${esc(w.address)}" placeholder="Ex : Rue de Soissons, devant le n° 12">
     </div>
-    <div class="row">
-      <div class="field"><label>Latitude (manuel)</label><input type="text" id="latInput" value="${w.lat??''}"></div>
-      <div class="field"><label>Longitude (manuel)</label><input type="text" id="lngInput" value="${w.lng??''}"></div>
-    </div>
-    <div class="actions-sticky">
-      <button class="primary-full" id="wNext">Suivant</button>
-      <button class="ghost-full" id="wBack">← Retour</button>
-    </div>
+    <button class="primary-full" id="wSave">✅ Enregistrer l'incident</button>
+    <button class="ghost-full" id="wNext">📷 Ajouter photos et détails${w.photos.length || w.description ? " ✓" : ""}</button>
+    ${modeSignalement() ? `<p class="fiche-infos">Ajoutez la description avant d'enregistrer : ensuite, seules des photos pourront être ajoutées.</p>`
+      : `<p class="fiche-infos">Vous pourrez aussi compléter la fiche après l'enregistrement.</p>`}
+    <button class="ghost-full" id="wBack">← Retour</button>
   `;
-  document.getElementById("wBack").addEventListener("click", ()=>wizBack(w));
+  const st = document.getElementById("locStatus");
+  let carte = null;
+  const statut = (source) => {
+    st.innerHTML = w.lat != null
+      ? `✅ Position enregistrée${source === "gps" ? " (GPS)" : ""} · <button class="link-btn" id="posEffacer" style="padding:0;font-size:inherit;">Effacer</button>`
+      : "Touchez la carte à l'endroit de l'incident.";
+    const ef = document.getElementById("posEffacer");
+    if(ef) ef.addEventListener("click", () => { w.lat = w.lng = null; if(carte) carte.effacer(); statut(); brouillonEcrire(); });
+  };
+  const choisir = (lat, lng, source) => { w.lat = lat; w.lng = lng; statut(source); brouillonBientot(); };
+  statut();
+  monterCarteLieu(document.getElementById("lieuCarte"), w, choisir).then(c => { carte = c; });
+  const adr = document.getElementById("addrInput");
+  adr.addEventListener("input", () => { w.address = adr.value.trim(); brouillonBientot(); });
+  document.getElementById("wBack").addEventListener("click", ()=>wizAller(w, 2));
+  document.getElementById("wNext").addEventListener("click", ()=>wizAller(w, 4));
+  document.getElementById("wSave").addEventListener("click", ()=>wizEnregistrer(w));
   document.getElementById("gpsBtn").addEventListener("click", ()=>{
-    const st = document.getElementById("locStatus");
-    st.textContent = "Récupération en cours…";
     if(!navigator.geolocation){ st.textContent = "GPS non disponible sur cet appareil."; return; }
+    st.textContent = "Recherche de votre position…";
     navigator.geolocation.getCurrentPosition(pos=>{
-      w.lat = pos.coords.latitude; w.lng = pos.coords.longitude;
-      document.getElementById("latInput").value = w.lat;
-      document.getElementById("lngInput").value = w.lng;
-      st.textContent = `📍 Position actuelle (${w.lat.toFixed(5)}, ${w.lng.toFixed(5)})`;
-    }, err=>{
-      st.textContent = "Impossible de récupérer le GPS. Saisissez la position manuellement.";
+      if(!st.isConnected || state.wizard !== w) return;       // écran quitté entre-temps
+      choisir(pos.coords.latitude, pos.coords.longitude, "gps");
+      if(carte) carte.poser(w.lat, w.lng, true);
+    }, ()=>{
+      if(st.isConnected) st.textContent = "GPS indisponible : touchez la carte ou saisissez l'adresse.";
     }, {enableHighAccuracy:true, timeout:10000});
-  });
-  document.getElementById("wNext").addEventListener("click", ()=>{
-    w.address = document.getElementById("addrInput").value.trim();
-    const latV = parseFloat(document.getElementById("latInput").value);
-    const lngV = parseFloat(document.getElementById("lngInput").value);
-    if(!isNaN(latV)) w.lat = latV;
-    if(!isNaN(lngV)) w.lng = lngV;
-    w.step = 4; renderWizard();
   });
 }
 
 function renderWizStep4(body, w){
   body.innerHTML = `
-    <h2 style="margin-bottom:12px;">Photo</h2>
     <div class="row">
-      <button class="ghost-full" id="takePhoto">📷 Prendre une photo</button>
-      <button class="ghost-full" id="addPhoto">🖼️ Ajouter une photo</button>
+      <button class="ghost-full" id="takePhoto" style="margin-top:0;">📷 Prendre une photo</button>
+      <button class="ghost-full" id="addPhoto" style="margin-top:0;">🖼️ Galerie</button>
     </div>
     <input type="file" id="photoCapture" accept="image/*" capture="environment" style="display:none;">
     <input type="file" id="photoLibrary" accept="image/*" multiple style="display:none;">
     <div class="photo-grid" id="photoGrid"></div>
-    <div class="actions-sticky">
-      <button class="primary-full" id="wNext">Suivant</button>
-      <button class="ghost-full" id="wBack">← Retour</button>
+    <div class="field">
+      <label for="descInput">Que s'est-il passé ?</label>
+      <textarea id="descInput" placeholder="Ex : Arbre tombé sur la chaussée. Route partiellement bloquée.">${esc(w.description)}</textarea>
     </div>
+    <details class="histo-plus" ${w.reporterName || w.reporterPhone || w.reporterComment ? "open" : ""}><summary>Personne ayant signalé (facultatif)</summary>
+      <div class="field" style="margin-top:8px;"><label for="repName">Nom</label><input type="text" id="repName" value="${esc(w.reporterName)}"></div>
+      <div class="field"><label for="repPhone">Téléphone</label><input type="tel" id="repPhone" value="${esc(w.reporterPhone)}"></div>
+      <div class="field"><label for="repComment">Commentaire</label><input type="text" id="repComment" value="${esc(w.reporterComment)}"></div>
+    </details>
+    <button class="primary-full" id="wSave">✅ Enregistrer l'incident</button>
+    <button class="ghost-full" id="wBack">← Retour</button>
   `;
-  document.getElementById("wBack").addEventListener("click", ()=>wizBack(w));
-  document.getElementById("wNext").addEventListener("click", ()=>{ w.step = 5; renderWizard(); });
-  document.getElementById("takePhoto").addEventListener("click", ()=>document.getElementById("photoCapture").click());
-  document.getElementById("addPhoto").addEventListener("click", ()=>document.getElementById("photoLibrary").click());
-  async function handleFiles(files){
+  for(const [id, champ] of [["descInput","description"],["repName","reporterName"],["repPhone","reporterPhone"],["repComment","reporterComment"]]){
+    const el = document.getElementById(id);
+    el.addEventListener("input", () => { w[champ] = el.value.trim(); brouillonBientot(); });
+  }
+  let enCours = 0;
+  document.getElementById("wBack").addEventListener("click", ()=>wizAller(w, 3));
+  document.getElementById("wSave").addEventListener("click", ()=>{
+    if(enCours) return showToast("Photo en cours de traitement, un instant…");
+    wizEnregistrer(w);
+  });
+  document.getElementById("takePhoto").addEventListener("click", ()=>{ brouillonEcrire(); document.getElementById("photoCapture").click(); });
+  document.getElementById("addPhoto").addEventListener("click", ()=>{ brouillonEcrire(); document.getElementById("photoLibrary").click(); });
+  async function handleFiles(input){
+    const files = [...input.files]; input.value = "";
+    enCours++;
     for(const f of files){
       try{
-        const blob = await compressImage(f);
-        const dataUrl = await blobToDataURL(blob);
+        const dataUrl = await blobToDataURL(await compressImage(f));
         w.photos.push({phase:"avant", dataUrl, ts:new Date().toISOString()});
       }catch(e){ showToast("Erreur lors du traitement de la photo", true); }
     }
+    enCours--;
+    if(state.wizard === w) brouillonEcrire();
     renderPhotoGrid();
   }
-  document.getElementById("photoCapture").addEventListener("change", e=>handleFiles(e.target.files));
-  document.getElementById("photoLibrary").addEventListener("change", e=>handleFiles(e.target.files));
+  document.getElementById("photoCapture").addEventListener("change", e=>handleFiles(e.target));
+  document.getElementById("photoLibrary").addEventListener("change", e=>handleFiles(e.target));
   function renderPhotoGrid(){
-    const grid = document.getElementById("photoGrid");
+    const grid = document.getElementById("photoGrid"); if(!grid) return;
     grid.innerHTML = w.photos.map((p,i)=>`
-      <div class="photo-thumb"><img src="${p.dataUrl}"><div class="rm" data-rm="${i}">✕</div></div>
+      <div class="photo-thumb"><img src="${p.dataUrl}" alt="Photo ${i+1}"><button class="rm" data-rm="${i}" aria-label="Retirer la photo">✕</button></div>
     `).join("");
     grid.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click", ()=>{
-      w.photos.splice(parseInt(b.dataset.rm),1); renderPhotoGrid();
+      w.photos.splice(parseInt(b.dataset.rm),1); brouillonEcrire(); renderPhotoGrid();
     }));
   }
   renderPhotoGrid();
 }
 
-function renderWizStep5(body, w){
-  body.innerHTML = `
-    <h2 style="margin-bottom:12px;">Description</h2>
-    <div class="field">
-      <label>Que s'est-il passé ? (facultatif)</label>
-      <textarea id="descInput" placeholder="Ex : Arbre tombé sur la chaussée. Route partiellement bloquée.">${esc(w.description)}</textarea>
-    </div>
-    <h3 style="margin:18px 0 10px;">Personne ayant signalé (facultatif)</h3>
-    <div class="field"><label>Nom</label><input type="text" id="repName" value="${esc(w.reporterName)}"></div>
-    <div class="field"><label>Téléphone</label><input type="tel" id="repPhone" value="${esc(w.reporterPhone)}"></div>
-    <div class="field"><label>Commentaire</label><input type="text" id="repComment" value="${esc(w.reporterComment)}"></div>
-    <div class="actions-sticky">
-      <button class="primary-full" id="wNext">Suivant</button>
-      <button class="ghost-full" id="wBack">← Retour</button>
-    </div>
-  `;
-  document.getElementById("wBack").addEventListener("click", ()=>wizBack(w));
-  document.getElementById("wNext").addEventListener("click", ()=>{
-    w.description = document.getElementById("descInput").value.trim();
-    w.reporterName = document.getElementById("repName").value.trim();
-    w.reporterPhone = document.getElementById("repPhone").value.trim();
-    w.reporterComment = document.getElementById("repComment").value.trim();
-    w.step = 6; renderWizard();
-  });
+async function wizEnregistrer(w){
+  if(w.lat == null && !w.address && !confirm("Aucun lieu indiqué.\n\nEnregistrer quand même l'incident ?")) return;
+  const btn = document.getElementById("wSave"); if(!btn || btn.disabled) return;
+  btn.disabled = true;
+  let incident;
+  try{ incident = await saveNewIncident(w); }
+  catch(e){ showToast("Erreur : incident non enregistré. Réessayez.", true); btn.disabled = false; return; }
+  await brouillonEffacer();
+  nav("incident-confirm", {uuid: incident.uuid});
 }
 
-function renderWizStep6(body, w){
-  const cat = catInfo(w.category);
-  const urg = urgencyInfo(w.urgency);
-  body.innerHTML = `
-    <h2 style="margin-bottom:12px;">Récapitulatif</h2>
-    <div class="card">
-      <p><b>${cat.emoji} ${esc(cat.label)}</b></p>
-      <span class="pill ${urg.pill}">${urg.emoji} ${esc(urg.label)}</span>
-      <p style="margin-top:10px;">📍 ${esc(w.address) || (w.lat ? `${w.lat.toFixed(5)}, ${w.lng.toFixed(5)}` : "Non renseignée")}</p>
-      ${w.description ? `<p style="margin-top:10px;">${esc(w.description)}</p>` : ""}
-      ${w.photos.length ? `<p style="margin-top:10px;color:var(--text-dim);">${w.photos.length} photo(s)</p>` : ""}
-      ${w.reporterName ? `<p style="margin-top:10px;color:var(--text-dim);">Signalé par : ${esc(w.reporterName)} ${w.reporterPhone?('· '+esc(w.reporterPhone)):''}</p>` : ""}
-    </div>
-    <div class="actions-sticky">
-      <button class="primary-full" id="wSave">✅ Enregistrer l'incident</button>
-      <button class="ghost-full" id="wBack">← Retour</button>
-    </div>
-  `;
-  document.getElementById("wBack").addEventListener("click", ()=>wizBack(w));
-  document.getElementById("wSave").addEventListener("click", async ()=>{
-    document.getElementById("wSave").disabled = true;
+/* Compléter un incident déjà enregistré. Pas en mode signalement : la base de la mairie n'y accepte que des photos. */
+function completerOverlay(incident, apres){
+  const clos = !OPEN_STATUSES.includes(incident.status);
+  const champs = [["address","Adresse ou repère","text"],["description","Description","zone"]]
+    .concat(clos ? [] : [["reporterName","Personne ayant signalé","text"],["reporterPhone","Son téléphone","tel"],["reporterComment","Commentaire","text"]]);
+  const overlay = document.createElement("div");
+  overlay.className = "sms-overlay";
+  overlay.innerHTML = `<div class="sms-modal"><h2 style="margin-bottom:12px;">✏️ Compléter l'incident</h2>
+    ${champs.map(([k,l,t])=>`<div class="field"><label for="cp_${k}">${l}</label>${t === "zone" ? `<textarea id="cp_${k}">${esc(incident[k])}</textarea>` : `<input type="${t}" id="cp_${k}" value="${esc(incident[k])}">`}</div>`).join("")}
+    <div class="row"><button class="ghost-full" id="cpNon" style="margin-top:0;">Annuler</button><button class="primary-full" id="cpOui" style="margin-top:0;">Enregistrer</button></div></div>`;
+  document.body.appendChild(overlay);
+  overlay.querySelector("#cpNon").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#cpOui").addEventListener("click", async (e) => {
+    e.target.disabled = true;
     try{
-      const incident = await saveNewIncident(w);
-      state.wizard = null;
-      nav("incident-confirm", {uuid: incident.uuid});
-    }catch(e){
-      showToast("Erreur : incident non enregistré. Réessayez.", true);
-      document.getElementById("wSave").disabled = false;
-    }
+      const frais = await incidentGet(incident.uuid);
+      const modifies = [];
+      for(const [k, l] of champs){
+        const v = overlay.querySelector("#cp_" + k).value.trim();
+        // Seuls les champs réellement touchés ici sont écrits : une saisie reçue d'un autre téléphone n'est pas écrasée
+        if(v !== (incident[k] || "")){ frais[k] = v; modifies.push(l.toLowerCase()); }
+      }
+      if(modifies.length){
+        frais.history.push({ ts:new Date().toISOString(), text:`✏️ Fiche complétée : ${modifies.join(", ")}${state.currentUser ? ` · par ${state.currentUser}` : ""}` });
+        await incidentPut(frais); showToast("✅ Fiche complétée");
+      }
+      overlay.remove(); apres();
+    }catch(err){ showToast("Erreur : modification non enregistrée. Réessayez.", true); e.target.disabled = false; }
   });
 }
 
@@ -2249,11 +2309,12 @@ async function renderIncidentConfirm(params){
       <h2>INCIDENT ENREGISTRÉ</h2>
       <p style="color:var(--text-dim);">${esc(incident.numero)}</p>
       <span class="pill ${urg.pill}">${urg.emoji} ${esc(urg.label)}</span>
-      <p style="margin-top:10px;">📍 ${esc(incident.address) || "Position GPS enregistrée"}</p>
+      <p style="margin-top:10px;">📍 ${esc(incident.address) || (incident.lat != null ? "Position enregistrée" : "Lieu non renseigné")}</p>
     </div>
     <button class="big-btn" data-nav="numeros" data-params='{"category":"${incident.category}"}'><span class="ic">📞</span><span class="lbl">Contacter</span></button>
     <button class="big-btn" id="seePos"><span class="ic">🗺️</span><span class="lbl">Voir la position</span></button>
-    <button class="big-btn" data-nav="fiche" data-params='{"uuid":"${incident.uuid}"}'><span class="ic">📷</span><span class="lbl">Ajouter une photo</span></button>
+    ${modeSignalement() ? "" : `<button class="big-btn" id="confCompleter"><span class="ic">✏️</span><span class="lbl">Compléter la description</span></button>`}
+    <button class="big-btn" data-nav="fiche" data-params='{"uuid":"${incident.uuid}"}'><span class="ic">📷</span><span class="lbl">Ouvrir la fiche, ajouter une photo</span></button>
     ${modeSignalement()
       ? ((() => { const A = astreinteDuJour(state.planning); return A && A.agent && A.agent.telephone ? A.agent : null; })()
           ? `<a class="big-btn primary" href="tel:${esc(astreinteDuJour(state.planning).agent.telephone.replace(/\s+/g, ""))}"><span class="ic">📞</span><span class="lbl">Prévenir l'astreinte (${esc(astreinteDuJour(state.planning).agent.nom)})</span></a>
@@ -2262,6 +2323,8 @@ async function renderIncidentConfirm(params){
       : `<button class="big-btn" id="takeCharge"><span class="ic">▶️</span><span class="lbl">Prendre en charge</span></button>`}
     <button class="ghost-full" data-nav="home">Retour à l'accueil</button>
   `;
+  const cc = document.getElementById("confCompleter");
+  if(cc) cc.addEventListener("click", ()=>completerOverlay(incident, ()=>nav("fiche", {uuid: incident.uuid})));
   document.getElementById("seePos").addEventListener("click", ()=>{
     if(incident.lat){ window.open(`https://www.google.com/maps?q=${incident.lat},${incident.lng}`, "_blank"); }
     else { showToast("Aucune position GPS enregistrée", true); }
@@ -2337,6 +2400,7 @@ async function renderFiche(params){
       <p style="margin:6px 0 0;">📍 ${esc(incident.address) || (incident.lat ? `${incident.lat.toFixed(5)}, ${incident.lng.toFixed(5)}` : "Position non renseignée")}</p>
       ${incident.description ? `<p style="margin:8px 0 0;">${esc(incident.description)}</p>` : ""}
       <p class="fiche-infos">🕐 ${fmtDateTime(incident.createdAt)}${responsable ? `<br>👤 Pris en charge par ${esc(responsable)}` : ""}${incident.reporterName ? `<br>🗣️ Signalé par ${esc(incident.reporterName)}${incident.reporterPhone?(' · '+esc(incident.reporterPhone)):''}` : ""}</p>
+      ${modeSignalement() ? "" : `<button class="link-btn" id="ficheCompleter" style="padding:10px 0 0;">✏️ Compléter</button>`}
     </div>
 
     <div class="quick-actions quatre">
@@ -2392,6 +2456,8 @@ async function renderFiche(params){
   if(document.getElementById("addAfter")) document.getElementById("addAfter").addEventListener("click", ()=>document.getElementById("afterInput").click());
   document.getElementById("beforeInput").addEventListener("change", e=>addPhotosToIncident(incident.uuid, e.target.files, "avant", params));
   document.getElementById("afterInput").addEventListener("change", e=>addPhotosToIncident(incident.uuid, e.target.files, "apres", params));
+  const fc = document.getElementById("ficheCompleter");
+  if(fc) fc.addEventListener("click", ()=>completerOverlay(incident, ()=>renderFiche(params)));
   document.getElementById("goPhotos").addEventListener("click", ()=>document.getElementById("photosSection").scrollIntoView({behavior:"smooth", block:"start"}));
   document.getElementById("exportPdf").addEventListener("click", ()=>exportIncidentPdf(incident));
   document.getElementById("emailMairie").addEventListener("click", ()=>emailIncidentToMairie(incident));
