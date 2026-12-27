@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pasly Astreinte</title>
 <meta name="theme-color" content="#0D1117">
 <link rel="manifest" href="./manifest.json">
@@ -48,6 +48,7 @@ h2{font-size:1.15rem;font-weight:750;}
 h3{font-size:1rem;font-weight:700;color:var(--text-dim);}
 p{line-height:1.45;margin:0 0 8px;}
 a{color:var(--focus);}
+button, .btn, a, label, summary{touch-action:manipulation;}   /* pas de zoom involontaire en tapant vite */
 button, .btn{
   font-family:inherit;
   cursor:pointer;
@@ -72,11 +73,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .topbar .title h1{font-size:1.2rem;}
 .stat-row{display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;}
 .stat{
-  flex:1;min-width:74px;background:var(--card);border-radius:var(--radius-sm);
-  padding:10px 8px;text-align:center;border:1px solid var(--border);
+  flex:1;min-width:66px;background:var(--card);border-radius:var(--radius-sm);
+  padding:10px 1px;text-align:center;border:1px solid var(--border);
 }
 .stat b{display:block;font-size:1.4rem;font-weight:800;}
-.stat span{font-size:.68rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.03em;}
+.stat span{font-size:.8rem;color:var(--text-dim);}
 .big-btn{
   width:100%;display:flex;align-items:center;gap:14px;
   padding:18px 16px;margin-bottom:12px;border-radius:var(--radius);
@@ -124,7 +125,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:12px;}
 .field{margin-bottom:14px;}
 .field label{display:block;font-size:.82rem;color:var(--text-dim);margin-bottom:6px;font-weight:600;}
-input[type=text], input[type=tel], input[type=email], input[type=password], input[type=number], input[type=date], textarea, select{
+input[type=text], input[type=search], input[type=tel], input[type=email], input[type=password], input[type=number], input[type=date], textarea, select{
   width:100%;padding:13px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);
   background:var(--bg-elevated);color:var(--text);font-size:1rem;font-family:inherit;
 }
@@ -135,7 +136,7 @@ textarea{min-height:90px;resize:vertical;}
   position:sticky;bottom:0;background:linear-gradient(to top, var(--bg) 60%, transparent);
   padding-top:14px;margin-top:8px;
 }
-.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:.78rem;font-weight:750;}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:.8rem;font-weight:750;}
 .pill-danger{background:var(--danger);color:#fff;}
 .pill-urgent{background:var(--urgent);color:#241a05;}
 .pill-traiter{background:var(--traiter);color:#241a05;}
@@ -178,7 +179,7 @@ textarea{min-height:90px;resize:vertical;}
 .local-badge{
   display:inline-flex;align-items:center;gap:6px;
   background:var(--card);border:1px solid var(--border);
-  padding:5px 12px;border-radius:999px;font-size:.7rem;color:var(--text-dim);
+  padding:5px 12px;border-radius:999px;font-size:.8rem;color:var(--text-dim);
   margin-bottom:10px;
 }
 .on-duty{color:var(--text-dim);font-size:.85rem;margin:0;}
@@ -187,9 +188,9 @@ textarea{min-height:90px;resize:vertical;}
   background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);
   padding:8px 18px;margin-bottom:2px;
 }
-.duty-badge .db-label{font-size:.62rem;letter-spacing:.07em;color:var(--text-dim);font-weight:750;text-transform:uppercase;}
+.duty-badge .db-label{font-size:.8rem;letter-spacing:.07em;color:var(--text-dim);font-weight:750;text-transform:uppercase;}
 .duty-badge .db-name{font-size:1rem;font-weight:800;}
-.secure-tag{color:var(--text-dim);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;font-weight:750;margin:0 0 2px;}
+.secure-tag{color:var(--text-dim);font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;font-weight:750;margin:0 0 2px;}
 .big-btn.secondary{
   min-height:50px;padding:12px 16px;font-size:.9rem;font-weight:600;
   background:transparent;border:1px solid var(--border);color:var(--text-dim);
@@ -197,13 +198,19 @@ textarea{min-height:90px;resize:vertical;}
 .big-btn.secondary .ic{font-size:1.15rem;}
 .incident-row{
   display:flex;align-items:flex-start;gap:12px;padding:14px;margin-bottom:10px;
-  border-radius:var(--radius);background:var(--card);border-left:6px solid var(--gray);
+  border-radius:var(--radius);background:var(--card);border-left:6px solid var(--gray);cursor:pointer;
 }
 .incident-row .ic{font-size:1.6rem;}
 .incident-row .meta{flex:1;min-width:0;}
-.incident-row .meta .num{font-size:.75rem;color:var(--text-dim);font-weight:700;}
+.incident-row .meta .num{font-size:.8rem;color:var(--text-dim);font-weight:700;}
 .incident-row .meta .desc{font-size:.95rem;font-weight:650;margin:2px 0;}
 .incident-row .meta .loc{font-size:.82rem;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.incident-row .meta .ref{font-size:.8rem;color:var(--text-dim);opacity:.8;margin-top:2px;}
+input[type=search]{-webkit-appearance:none;appearance:none;}
+.filtres{margin-bottom:6px;}
+.filtres select{min-width:0;font-size:.95rem;padding:11px 8px;text-overflow:ellipsis;}
+.filtres select.actif{border:2px solid var(--accent);}
+.histo-total{display:flex;justify-content:space-between;align-items:center;min-height:40px;color:var(--text-dim);font-size:.88rem;}
 .contact-row{
   display:flex;align-items:center;gap:12px;padding:13px;margin-bottom:8px;
   border-radius:var(--radius-sm);background:var(--card);border:1px solid var(--border);
@@ -239,7 +246,7 @@ textarea{min-height:90px;resize:vertical;}
 .quick-actions.quatre{grid-template-columns:repeat(4,1fr);gap:8px;}
 .quick-actions.trois{grid-template-columns:repeat(3,1fr);}
 .quick-actions.quatre .quick-action-btn,.quick-actions.trois .quick-action-btn{padding:12px 4px;min-width:0;justify-content:flex-start;}
-.quick-action-btn .qa-nom{font-size:.7rem;font-weight:600;color:var(--text-dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.quick-action-btn .qa-nom{font-size:.8rem;font-weight:600;color:var(--text-dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .statut-grille{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;}
 .statut-btn{min-height:46px;padding:8px 10px;border:1px solid var(--border);border-radius:12px;font-size:.88rem;font-weight:650;display:block;text-align:left;}
 .statut-btn.actif{border:2px solid #fff;font-weight:800;}
@@ -289,7 +296,7 @@ textarea{min-height:90px;resize:vertical;}
 .photo-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--border);}
 .photo-thumb{position:relative;}
 .photo-thumb .rm{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.65);color:#fff;width:32px;height:32px;border-radius:50%;font-size:.8rem;display:flex;align-items:center;justify-content:center;}
-.section-title{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim);font-weight:750;margin:20px 0 10px;}
+.section-title{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim);font-weight:750;margin:20px 0 10px;}
 .section-title:first-child{margin-top:0;}
 .lockscreen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;}
 .lockscreen .siren{font-size:3rem;}
@@ -300,7 +307,7 @@ body.verrou{overflow:hidden;position:fixed;inset:0;}
 .lockscreen.plein > :first-child{margin-top:auto;}
 .lockscreen.plein > .credit{margin-top:auto;}
 @media (max-height:740px){ .lockscreen.plein{gap:10px;} .lockscreen.plein .siren{font-size:2.2rem;} .lockscreen.plein h1{margin:0;} .lockscreen.plein .keypad button{min-height:0;height:54px;} }
-.credit{color:var(--text-dim);font-size:.75rem;opacity:.75;text-align:center;margin:0;padding-top:8px;}
+.credit{color:var(--text-dim);font-size:.8rem;opacity:.75;text-align:center;margin:0;padding-top:8px;}
 .pindots{display:flex;gap:14px;margin:6px 0;}
 .pindot{width:16px;height:16px;border-radius:50%;background:var(--card);border:1px solid var(--border);}
 .pindot.filled{background:var(--accent);border-color:var(--accent);}
@@ -323,7 +330,7 @@ body.verrou{overflow:hidden;position:fixed;inset:0;}
 .chip-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
 .chip{padding:7px 13px;border-radius:999px;background:var(--card);border:1px solid var(--border);font-size:.82rem;font-weight:650;}
 .chip.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);}
-#offlineBanner{background:#3a2a12;color:var(--urgent);text-align:center;font-size:.78rem;font-weight:700;padding:6px;display:none;}
+#offlineBanner{background:#3a2a12;color:var(--urgent);text-align:center;font-size:.8rem;font-weight:700;padding:6px;display:none;}
 #offlineBanner.show{display:block;}
 .admin-item{display:flex;align-items:center;gap:10px;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px;}
 .admin-item .lbl{flex:1;}
@@ -928,7 +935,7 @@ function planningCardHtml(){
   if(!state.sync || !state.sync.connected || !P) return "";
   const A = astreinteDuJour(P);
   if(!A) return "";
-  const titre = `<p style="margin:0;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);font-weight:750;">📅 D'astreinte selon le planning${A.perime && P.jour ? " (données du " + esc(jourCourt(P.jour)) + ")" : ""}</p>`;
+  const titre = `<p style="margin:0;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);font-weight:750;">📅 D'astreinte selon le planning${A.perime && P.jour ? " (données du " + esc(jourCourt(P.jour)) + ")" : ""}</p>`;
   if(!A.agent) return `<div class="card" style="margin-bottom:12px;border-color:var(--urgent);">${titre}
     <p style="margin:8px 0 0;font-weight:750;color:var(--urgent);">Titulaire inconnu : le planning enregistré sur ce téléphone est trop ancien.</p>
     <p style="margin:6px 0 0;color:var(--text-dim);font-size:.85rem;">Reconnectez le téléphone au serveur de la mairie pour le mettre à jour.</p></div>`;
@@ -1568,6 +1575,7 @@ function parseHash(){
 
 const app = document.getElementById("app");
 
+let retourFiche = "incidents-open";   // liste d'où l'on a ouvert la fiche
 async function render(){
   if(!navigator.onLine){
     document.getElementById("offlineBanner").classList.add("show");
@@ -1586,6 +1594,8 @@ async function render(){
   }
 
   const {route, params} = parseHash();
+  if(["incidents-open","historique","carte","passation"].includes(route)) retourFiche = location.hash.slice(1);
+  else if(route === "home" || route === "incident-confirm") retourFiche = "incidents-open";
 
   if(route === "admin-lock"){ return renderAdminLock(); }
   if(route.startsWith("admin") && !state.adminUnlocked){
@@ -2360,9 +2370,10 @@ function incidentRowHtml(i){
     <div class="incident-row" style="border-left-color:${borderColor}" data-nav="fiche" data-params='{"uuid":"${i.uuid}"}'>
       <span class="ic">${cat.emoji}</span>
       <div class="meta">
-        <div class="num">${esc(i.numero)} · ${st.emoji} ${esc(st.label)}</div>
+        <div class="num"><span style="white-space:nowrap;">${fmtDateCourte(i.createdAt)} ${fmtTime(i.createdAt)}</span> · <span style="white-space:nowrap;">${st.emoji} ${esc(st.label.replace("Intervention en cours","En cours").replace("Intervention programmée","Programmée"))}</span></div>
         <div class="desc">${esc(cat.label)}</div>
         <div class="loc">📍 ${esc(i.address) || (i.lat ? `${i.lat.toFixed(4)}, ${i.lng.toFixed(4)}` : "Position non renseignée")}</div>
+        <div class="ref">${esc(i.numero)}</div>
       </div>
       <span class="pill ${urg.pill}">${urg.emoji}</span>
     </div>`;
@@ -2388,7 +2399,7 @@ async function renderFiche(params){
   const photosFermees = modeSignalement() && !estMonSignalement(incident.uuid);
 
   app.innerHTML = `
-    ${topbar(incident.numero, "incidents-open")}
+    ${topbar(incident.numero, esc(retourFiche))}
     <div class="urgency-banner ${urg.cls}">
       <div class="ub-main"><span class="ub-emoji">${urg.emoji}</span><span class="ub-text">${FICHE_URGENCY_BANNER[incident.urgency] || FICHE_URGENCY_BANNER.A_TRAITER}</span></div>
       <span class="ub-status">${st.emoji} ${esc(st.label)}</span>
@@ -2827,38 +2838,40 @@ async function renderHistorique(params){
     status: params.status || "",
     category: params.category || "",
   };
-  const filtered = all.filter(i=>{
-    if(filters.status && i.status !== filters.status) return false;
-    if(filters.category && i.category !== filters.category) return false;
-    if(filters.q){
-      const q = filters.q.toLowerCase();
-      const hay = `${i.numero} ${i.address||""} ${i.description||""}`.toLowerCase();
-      if(!hay.includes(q)) return false;
-    }
-    return true;
-  });
   app.innerHTML = `
     ${topbar("Historique", "home")}
-    <div class="field"><input type="text" id="searchInput" placeholder="Rechercher (numéro, adresse, description)" value="${esc(filters.q)}"></div>
-    <div class="chip-row" id="statusChips">
-      <button class="chip ${!filters.status?'active':''}" data-status="">Tous statuts</button>
-      ${STATUSES.map(s=>`<button class="chip ${filters.status===s.id?'active':''}" data-status="${s.id}">${s.emoji} ${esc(s.label)}</button>`).join("")}
+    <div class="field" style="margin-bottom:8px;"><input type="search" id="searchInput" aria-label="Rechercher" placeholder="Rechercher (lieu, numéro, texte)" value="${esc(filters.q)}"></div>
+    <div class="row filtres">
+      <select id="fStatut" aria-label="Filtrer par statut"><option value="">Tous statuts</option>${STATUSES.map(s=>`<option value="${s.id}" ${filters.status===s.id?"selected":""}>${s.emoji} ${esc(s.label)}</option>`).join("")}</select>
+      <select id="fCat" aria-label="Filtrer par catégorie"><option value="">Toutes catégories</option>${state.categories.map(c=>`<option value="${c.id}" ${filters.category===c.id?"selected":""}>${c.emoji} ${esc(c.label)}</option>`).join("")}</select>
     </div>
-    <div class="chip-row" id="catChips">
-      <button class="chip ${!filters.category?'active':''}" data-cat="">Toutes catégories</button>
-      ${state.categories.map(c=>`<button class="chip ${filters.category===c.id?'active':''}" data-cat="${c.id}">${c.emoji} ${esc(c.label)}</button>`).join("")}
-    </div>
-    ${filtered.length ? `<div>${filtered.map(incidentRowHtml).join("")}</div>` : `<div class="list-empty">Aucun résultat.</div>`}
+    <div id="histoListe"></div>
   `;
-  document.getElementById("searchInput").addEventListener("input", debounce(e=>{
-    nav("historique", {...filters, q:e.target.value});
-  }, 350));
-  document.querySelectorAll("#statusChips [data-status]").forEach(b=>b.addEventListener("click",()=>{
-    nav("historique", {...filters, status:b.dataset.status});
-  }));
-  document.querySelectorAll("#catChips [data-cat]").forEach(b=>b.addEventListener("click",()=>{
-    nav("historique", {...filters, category:b.dataset.cat});
-  }));
+  // Seule la liste est redessinée : le champ de recherche garde le clavier ouvert pendant la frappe
+  const sansAccent = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const recherche = document.getElementById("searchInput"), fStatut = document.getElementById("fStatut"), fCat = document.getElementById("fCat");
+  const liste = () => {
+    const mots = sansAccent(filters.q).split(/\s+/).filter(Boolean);
+    const actif = !!(mots.length || filters.status || filters.category);
+    const trouves = all.filter(i => (!filters.status || i.status === filters.status) && (!filters.category || i.category === filters.category)
+      && mots.every(m => sansAccent(`${i.numero} ${i.address||""} ${i.description||""} ${catInfo(i.category).label}`).includes(m)));
+    fStatut.classList.toggle("actif", !!filters.status); fCat.classList.toggle("actif", !!filters.category);
+    document.getElementById("histoListe").innerHTML = `
+      <div class="histo-total"><span>${trouves.length} incident${trouves.length > 1 ? "s" : ""}</span>${actif ? `<button class="link-btn" id="fEffacer">✕ Effacer les filtres</button>` : ""}</div>
+      ${trouves.length ? trouves.map(incidentRowHtml).join("") : `<div class="list-empty">${actif ? "Aucun résultat." : "Aucun incident enregistré."}</div>`}`;
+    const ef = document.getElementById("fEffacer");
+    if(ef) ef.addEventListener("click", () => { filters.q = filters.status = filters.category = ""; recherche.value = fStatut.value = fCat.value = ""; appliquer(); });
+  };
+  const appliquer = () => {
+    const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+    history.replaceState(null, "", "#historique" + (qs ? "?" + qs : ""));
+    retourFiche = location.hash.slice(1);
+    liste();
+  };
+  recherche.addEventListener("input", debounce(() => { if(!recherche.isConnected) return; filters.q = recherche.value.trim(); appliquer(); }, 250));
+  fStatut.addEventListener("change", () => { filters.status = fStatut.value; appliquer(); });
+  fCat.addEventListener("change", () => { filters.category = fCat.value; appliquer(); });
+  liste();
 }
 function debounce(fn, ms){
   let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); };
@@ -2954,18 +2967,22 @@ async function renderCarte(){
 /* ============================= NUMEROS UTILES ============================= */
 
 function renderNumeros(params){
-  const highlightCat = params && params.category ? catInfo(params.category) : null;
-  const suggested = highlightCat ? (highlightCat.contactIds||[]).map(id=>contactInfo(id)).filter(Boolean) : [];
+  const aNumero = (c) => !!(c && c.phone && c.phone.trim());
+  const cat = params && params.category ? catInfo(params.category) : null;
+  const suggested = cat ? (cat.contactIds||[]).map(id=>contactInfo(id)).filter(aNumero) : [];
+  const communaux = state.municipalContacts.filter(aNumero);
+  const manquants = state.municipalContacts.filter(c=>!aNumero(c));
   app.innerHTML = `
     ${topbar("Numéros utiles", "home")}
     ${suggested.length ? `
-      <div class="section-title">Pour : ${esc(highlightCat.label)}</div>
+      <div class="section-title">Pour : ${esc(cat.label)}</div>
       ${suggested.map(contactRowHtml).join("")}
     ` : ""}
     <div class="section-title">Numéros nationaux</div>
     ${NATIONAL_CONTACTS.map(contactRowHtml).join("")}
     <div class="section-title">Contacts communaux</div>
-    ${state.municipalContacts.map(contactRowHtml).join("")}
+    ${communaux.map(contactRowHtml).join("")}
+    ${manquants.length ? `<p class="fiche-infos">Sans numéro : ${manquants.map(c=>esc(c.name)).join(", ")}.${modeSignalement() ? "" : " À compléter dans Administration › Contacts communaux."}</p>` : ""}
   `;
 }
 
@@ -3320,7 +3337,7 @@ function renderAdminContacts(params){
   document.getElementById("ctList").innerHTML = state.municipalContacts.map(c=>`
     <div class="admin-item">
       <span class="ic">${c.emoji}</span>
-      <div class="lbl">${esc(c.name)}<div style="font-size:.78rem;color:var(--text-dim);">${esc(c.phone)||'—'}</div></div>
+      <div class="lbl">${esc(c.name)}<div style="font-size:.8rem;color:var(--text-dim);">${esc(c.phone)||'—'}</div></div>
       <button class="iconbtn" data-edit="${c.id}">✏️</button>
       <button class="iconbtn" data-del="${c.id}">🗑️</button>
     </div>`).join("");
@@ -3388,7 +3405,7 @@ function renderAdminUsers(params){
     <div class="admin-item">
       <div class="lbl">
         ${esc(u.name)}
-        <div style="font-size:.78rem;color:var(--text-dim);">${u.phone ? esc(u.phone) : "Téléphone non renseigné"}${u.smsAlerts ? " · 📱 SMS" : ""}${u.pinAChoisir ? " · code choisi à la 1re connexion" : ""}</div>
+        <div style="font-size:.8rem;color:var(--text-dim);">${u.phone ? esc(u.phone) : "Téléphone non renseigné"}${u.smsAlerts ? " · 📱 SMS" : ""}${u.pinAChoisir ? " · code choisi à la 1re connexion" : ""}</div>
       </div>
       <button class="iconbtn" data-edit="${esc(u.id)}" title="Modifier">✏️</button>
       <button class="iconbtn" data-reset="${esc(u.id)}" title="Réinitialiser le code">🔑</button>
